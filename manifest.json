@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Rolex Key AdBlocker",
-  "version": "4.8.0",
-  "description": "Ad filtering with dedicated YouTube cleanup, reliable skip controls, segment skipping and ad-leak notices.",
+  "version": "4.9.0",
+  "description": "YouTube auto-skip, targeted ad request filtering, guarded ad acceleration and page cleanup.",
   "permissions": [
     "storage",
     "alarms",
@@ -61,6 +61,18 @@
         "content-ad-leak-notice.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://youtube.com/*",
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*",
+        "*://music.youtube.com/*"
+      ],
+      "js": [
+        "content-youtube-autoskip.js"
+      ],
+      "run_at": "document_start"
     }
   ],
   "declarative_net_request": {
