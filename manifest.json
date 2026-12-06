@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Rolex Key AdBlocker",
-  "version": "4.7.0",
-  "description": "Advanced ad filtering with expanded YouTube sponsored-placement cleanup, segment skipping and ad-leak notices.",
+  "version": "4.8.0",
+  "description": "Ad filtering with dedicated YouTube cleanup, reliable skip controls, segment skipping and ad-leak notices.",
   "permissions": [
     "storage",
     "alarms",
@@ -33,7 +33,8 @@
         "https://*/*"
       ],
       "js": [
-        "content-live-ad-blocker.js"
+        "content-live-ad-blocker.js",
+        "content-youtube.js"
       ],
       "run_at": "document_start"
     },
@@ -46,7 +47,6 @@
         "content-ad-cleaner.js",
         "content-features.js",
         "content-streaming-cleaner.js",
-        "content-youtube.js",
         "advanced-content.js"
       ],
       "run_at": "document_idle"
