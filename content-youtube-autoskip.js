@@ -9,7 +9,7 @@
   const AD_UI = ".ytp-ad-player-overlay,.ytp-ad-preview-container,.ytp-ad-duration-remaining,.ytp-ad-simple-ad-badge,.ytp-ad-text,.ytp-ad-pod-container";
   const PLAYER = "#movie_player,.html5-video-player,ytm-player";
   let settings = null, revision = 0, queued = false, active = null, candidate = null;
-  const clicks = new WeakMap(), reported = new WeakSet();
+  const clicks = new WeakMap(), firstClicks = new WeakMap(), reported = new WeakSet();
   let lastClick = 0;
   function allowed() {
     if (!settings || !settings.enabled || settings.autoSkipEnabled === false || settings.streamingCleanupEnabled === false) return false;
@@ -35,11 +35,14 @@
       const el = found.matches("button,[role='button']") ? found : found.querySelector("button,[role='button']");
       if (!visible(el,true)) continue;
       const now = Date.now();
-      if (now-lastClick < 300 || now-(clicks.get(el)||0)<800) return true;
+      const first=firstClicks.get(el) ?? now;
+      firstClicks.set(el,first);
+      const waiting=now-first<1000;
+      if (now-lastClick < 300 || now-(clicks.get(el)||0)<800) return waiting;
       try {
         lastClick=now; clicks.set(el,now);
         el.click(); report(el);
-        return true;
+        return waiting;
       } catch (_) {}
     }
     return false;
