@@ -5,7 +5,7 @@
   const host = location.hostname.toLowerCase();
   if (!["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com"].includes(host)) return;
   const defaults = {enabled:true, autoSkipEnabled:true, streamingCleanupEnabled:true, allowlist:[], temporaryAllowlist:{}};
-  const SKIP = "ytm-skip-ad-button button,.ytp-ad-skip-button-container [role=button],.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button,.ytp-ad-skip-button-container button,button[aria-label='Skip ad' i],button[aria-label='Skip ads' i],button[title='Skip ad' i]";
+  const SKIP = "ytm-skip-ad-button,ytm-skip-ad-button button,.ytp-ad-skip-button-container [role=button],.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button,.ytp-ad-skip-button-container button,button[aria-label='Skip ad' i],button[aria-label='Skip ads' i],button[title='Skip ad' i]";
   const AD_UI = ".ytp-ad-player-overlay,.ytp-ad-preview-container,.ytp-ad-duration-remaining,.ytp-ad-simple-ad-badge,.ytp-ad-text,.ytp-ad-pod-container";
   const PLAYER = "#movie_player,.html5-video-player,ytm-player";
   const fullscreen = () => document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -49,7 +49,7 @@
       const el = found.matches("button,[role='button']") ? found : (found.querySelector("button,[role='button']") || found.shadowRoot?.querySelector("button,[role='button']"));
       if (!visible(el,true)) continue;
       const now = Date.now();
-      const first=firstClicks.get(el) ?? now;
+      const first=now-(clicks.get(el)||0)>3000 ? now : (firstClicks.get(el) ?? now);
       firstClicks.set(el,first);
       const waiting=now-first<1000;
       if (now-lastClick < 300 || now-(clicks.get(el)||0)<800) return waiting;
