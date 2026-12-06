@@ -1,13 +1,27 @@
 (() => {
   "use strict";
-  if (window.__rolexYoutubeAutoskip49) return;
-  window.__rolexYoutubeAutoskip49 = true;
+  if (window.__rolexYoutubeAutoskip50) return;
+  window.__rolexYoutubeAutoskip50 = true;
   const host = location.hostname.toLowerCase();
   if (!["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com"].includes(host)) return;
   const defaults = {enabled:true, autoSkipEnabled:true, streamingCleanupEnabled:true, allowlist:[], temporaryAllowlist:{}};
-  const SKIP = ".ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button,.ytp-ad-skip-button-container button,button[aria-label='Skip ad' i],button[aria-label='Skip ads' i],button[title='Skip ad' i]";
+  const SKIP = "ytm-skip-ad-button button,.ytp-ad-skip-button-container [role=button],.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button,.ytp-ad-skip-button-container button,button[aria-label='Skip ad' i],button[aria-label='Skip ads' i],button[title='Skip ad' i]";
   const AD_UI = ".ytp-ad-player-overlay,.ytp-ad-preview-container,.ytp-ad-duration-remaining,.ytp-ad-simple-ad-badge,.ytp-ad-text,.ytp-ad-pod-container";
   const PLAYER = "#movie_player,.html5-video-player,ytm-player";
+  const fullscreen = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function findPlayer() {
+    const fs=fullscreen();
+    if(fs) return fs.closest?.(PLAYER) || fs.querySelector?.(PLAYER) || null;
+    return document.querySelector("#movie_player") || document.querySelector(".html5-video-player,ytm-player");
+  }
+  function findControls(player, selector) {
+    const result=new Set(player.querySelectorAll(selector));
+    // Inspect open shadow roots on ad/control components only; avoid scanning the entire page.
+    for(const host of [player,...Array.from(player.querySelectorAll("yt-button-shape,yt-touch-feedback-shape,ytm-skip-ad-button,ytm-player, [class*=skip-ad], [class*=ad-skip]")).slice(0,80)]) {
+      if(host.shadowRoot) for(const el of host.shadowRoot.querySelectorAll(selector))result.add(el);
+    }
+    return result;
+  }
   let settings = null, revision = 0, queued = false, active = null, candidate = null;
   const clicks = new WeakMap(), firstClicks = new WeakMap(), reported = new WeakSet();
   let lastClick = 0;
@@ -31,8 +45,8 @@
     try { chrome.runtime.sendMessage({type:"record-ad-action",kind:"skipClicked"}).catch(()=>{}); } catch (_) {}
   }
   function skip(player) {
-    for (const found of player.querySelectorAll(SKIP)) {
-      const el = found.matches("button,[role='button']") ? found : found.querySelector("button,[role='button']");
+    for (const found of findControls(player,SKIP)) {
+      const el = found.matches("button,[role='button']") ? found : (found.querySelector("button,[role='button']") || found.shadowRoot?.querySelector("button,[role='button']"));
       if (!visible(el,true)) continue;
       const now = Date.now();
       const first=firstClicks.get(el) ?? now;
@@ -57,13 +71,13 @@
   function reset() { candidate=null; restore(); }
   function evaluate() {
     if (!allowed()) { reset(); return; }
-    const player = document.querySelector(PLAYER);
+    const player = findPlayer();
     if (!player) { reset(); return; }
     // A visible, explicit Skip Ad control is sufficient even if the player class is late.
     if (skip(player)) { reset(); return; }
     const video = player.querySelector("video.html5-main-video,video");
     const confirmed = player.matches(".ad-showing,.ad-interrupting") &&
-      Array.from(player.querySelectorAll(AD_UI)).some(el=>visible(el));
+      Array.from(findControls(player,AD_UI)).some(el=>visible(el));
     // Never seek shared video streams; accelerate only confirmed short, finite ad media.
     if (!confirmed || !video || video.readyState < 2 || !Number.isFinite(video.duration) ||
         video.duration <= 0 || video.duration > 180 || video.ended || video.paused) { reset(); return; }
@@ -73,9 +87,28 @@
     if (!candidate || candidate.video!==video || candidate.source!==source || candidate.duration!==duration) {
       candidate={video,source,duration,since:Date.now()}; return;
     }
-    if (Date.now()-candidate.since<250 || active) return;
+    if (Date.now()-candidate.since<250) return;
+    if (active) {
+      // Adaptive acceleration: try 16x only after observed progress at 8x.
+      // Fall back if buffering stalls or the browser/player rejects the speed.
+      const now=Date.now(), time=video.currentTime;
+      if (video.playbackRate!==active.appliedRate && active.appliedRate!==null) {
+        active.appliedRate=null; active.userOverride=true;
+      }
+      if (Number.isFinite(time) && time>active.lastTime+0.05) {
+        active.lastTime=time; active.lastProgress=now;
+        if(!active.userOverride && !active.boostTried && now-active.started>=500 && video.readyState>=3 && active.appliedRate===8) {
+          active.boostTried=true;
+          try { video.playbackRate=16; active.appliedRate=video.playbackRate; } catch (_) {}
+        }
+      } else if(!active.userOverride && active.appliedRate!==null && active.appliedRate>4 && now-active.lastProgress>=1200) {
+        active.boostTried=true;
+        try {video.playbackRate=Math.max(4,active.rate);active.appliedRate=video.playbackRate;}catch(_){}
+      }
+      return;
+    }
     const rate=video.playbackRate, muted=video.muted;
-    active={video,source,duration,rate,muted,appliedRate:null,appliedMute:false};
+    active={video,source,duration,rate,muted,appliedRate:null,appliedMute:false,started:Date.now(),lastProgress:Date.now(),lastTime:video.currentTime,boostTried:false,userOverride:false};
     try { if(rate<8){video.playbackRate=8; active.appliedRate=video.playbackRate;} } catch (_) {}
     try { if(!muted){video.muted=true;active.appliedMute=video.muted;} } catch (_) {}
   }
@@ -106,6 +139,8 @@
   window.addEventListener("popstate",()=>{reset();queue();});
   window.addEventListener("pagehide",reset);
   document.addEventListener("visibilitychange",queue);
+  for(const event of ["fullscreenchange","webkitfullscreenchange","enterpictureinpicture","leavepictureinpicture"]) document.addEventListener(event,()=>{reset();queue();},true);
+  window.addEventListener("pageshow",queue);
   setInterval(evaluate,200);
   void read();
 })();
