@@ -22,8 +22,6 @@
     "ytd-display-ad-renderer",
     "ytd-banner-promo-renderer",
     "ytd-video-masthead-ad-v3-renderer",
-    "#player-ads",
-    ".ytp-ad-overlay-container",
     ".ytp-ad-text-overlay",
     "#offer-module",
     "#sticker-layer",
@@ -41,7 +39,15 @@
     "ytd-item-section-renderer > .ytd-item-section-renderer > ytd-ad-slot-renderer.style-scope",
     ".ytp-suggested-action > .ytp-suggested-action-badge",
     ".yt-badge-shape--ad",
-    "ad-badge-view-model"
+    "ad-badge-view-model",
+    "ytm-ad-slot-renderer",
+    "ytm-promoted-sparkles-web-renderer",
+    "ytd-promoted-video-renderer",
+    "ytd-companion-slot-renderer",
+    "ytd-rich-item-renderer:has(> #content > ytd-in-feed-ad-layout-renderer)",
+    "ins.adsbygoogle",
+    "iframe[src*='doubleclick.net']",
+    "iframe[src*='googlesyndication.com']"
   ];
 
   const SHORTS_SELECTORS = [
@@ -53,7 +59,8 @@
     "ytd-shorts-lockup-view-model"
   ];
 
-  let queued = false;
+  let queued = false, settings = null, revision = 0, lastAllowed = null;
+  const defaults = {enabled:true,youtubeShortsEnabled:true,allowlist:[],temporaryAllowlist:{}};
 
   function isSupported() {
     return SUPPORTED_HOSTS.has(location.hostname.toLowerCase());
@@ -74,84 +81,24 @@
     }
   }
 
-  function restoreElement(element) {
-    const display = element.dataset.rolexYoutubeDisplay || "";
-    const priority = element.dataset.rolexYoutubePriority || "";
-
-    if (display) element.style.setProperty("display", display, priority);
-    else element.style.removeProperty("display");
-
-    element.removeAttribute(HIDDEN_ATTR);
-    delete element.dataset.rolexYoutubeDisplay;
-    delete element.dataset.rolexYoutubePriority;
+  const STYLE_ID = "rolex-youtube-cosmetic-style";
+  function ensureStyle() {
+    if (document.getElementById(STYLE_ID) || !document.documentElement) return;
+    const style=document.createElement("style");
+    style.id=STYLE_ID;
+    style.textContent="["+HIDDEN_ATTR+"] { display:none !important; }";
+    (document.head||document.documentElement).append(style);
   }
-
-  function restoreHiddenElements(selector = "[" + HIDDEN_ATTR + "]") {
-    document.querySelectorAll(selector).forEach(restoreElement);
-  }
-
-  function restorePage() {
-    restoreHiddenElements();
-    document.getElementById(SHORTS_NOTICE_ID)?.remove();
-  }
-
-  function restoreShortsPage() {
-    restoreHiddenElements("ytd-shorts[" + HIDDEN_ATTR + "]");
-  }
-
-  function isInsidePlayer(element) {
-    return !!element.closest(
-      "video, audio, .html5-video-player, #movie_player, video-player, [data-testid*='player' i]"
-    );
-  }
-
-  function isAllowedInsidePlayer(element) {
-    return element.matches(
-      "#player-ads, .ytp-ad-overlay-container, .ytp-ad-text-overlay"
-    );
-  }
-
-  function isCountableAd(element) {
-    return element.matches([
-      "ytd-ad-slot-renderer",
-      "ytd-in-feed-ad-layout-renderer",
-      "ytd-promoted-sparkles-web-renderer",
-      "ytd-display-ad-renderer",
-      "ytd-banner-promo-renderer",
-      "#player-ads",
-      ".ytp-ad-overlay-container",
-      ".ytp-ad-text-overlay",
-      "#offer-module",
-      "#sticker-layer",
-      "#promotion-shelf",
-      "ytd-merch-shelf-renderer",
-      "ytd-search-pyv-renderer",
-      "#masthead-ad",
-      ".ytp-suggested-action-badge",
-      ".yt-badge-shape--ad",
-      "ad-badge-view-model"
-    ].join(","));
-  }
-
-  function hideElement(element) {
-    if (!element || !element.isConnected || element.hasAttribute(HIDDEN_ATTR)) return;
-    if (isInsidePlayer(element) && !isAllowedInsidePlayer(element)) return;
-
-    element.dataset.rolexYoutubeDisplay = element.style.getPropertyValue("display");
-    element.dataset.rolexYoutubePriority = element.style.getPropertyPriority("display");
-    element.setAttribute(HIDDEN_ATTR, "1");
-    element.style.setProperty("display", "none", "important");
-
-    if (isCountableAd(element)) reportHiddenAd(element);
-  }
-
-  function scanSelectors(selectors) {
-    for (const selector of selectors) {
+  function collect(selectors, result) {
+    for(const selector of selectors) {
       try {
-        document.querySelectorAll(selector).forEach(hideElement);
-      } catch (_) {
-        // Ignore invalid/unsupported selectors individually.
-      }
+        for(const el of document.querySelectorAll(selector)) {
+          if(!el.isConnected || el.matches("html,body,main,video,audio,#movie_player,.html5-video-player")) continue;
+          if(el.querySelector("video,audio,#movie_player,.html5-video-player,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button")) continue;
+          if(el.closest("#movie_player,.html5-video-player,video-player") && !el.matches(".ytp-ad-text-overlay")) continue;
+          result.add(el);
+        }
+      } catch (_) {}
     }
   }
 
@@ -199,94 +146,59 @@
     document.body.append(box);
   }
 
-  function hideShortsCards() {
-    scanSelectors(SHORTS_SELECTORS);
-
-    for (const shorts of document.querySelectorAll("ytd-shorts")) {
-      hideElement(shorts);
-    }
-
-    for (const anchor of document.querySelectorAll("a[href^='/shorts/']")) {
-      const card = anchor.closest(
-        "ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytd-reel-item-renderer"
-      );
-      if (card) {
-        hideElement(card);
-        continue;
-      }
-
-      const navigation = anchor.closest(
-        "ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer"
-      );
-      if (navigation) hideElement(navigation);
-    }
+  function allowed() {
+    const matches=d=>{const domain=String(d).trim().toLowerCase();return !!domain&&(location.hostname.toLowerCase()===domain||location.hostname.toLowerCase().endsWith("."+domain));};
+    return !settings||!settings.enabled||
+      (Array.isArray(settings.allowlist)&&settings.allowlist.some(matches))||
+      Object.entries(settings.temporaryAllowlist||{}).some(([d,t])=>Number(t)>Date.now()&&matches(d));
   }
-
-  async function update() {
-    try {
-      if (!isSupported()) return;
-
-      const settings = await chrome.storage.local.get({
-        enabled: true,
-        youtubeShortsEnabled: true,
-        allowlist: [],
-        temporaryAllowlist: {}
-      });
-
-      const host = location.hostname.toLowerCase();
-      const permanentAllow = (settings.allowlist || []).some(
-        domain => host === domain || host.endsWith("." + domain)
-      );
-      const temporaryAllow = Object.entries(settings.temporaryAllowlist || {}).some(
-        ([domain, expiresAt]) =>
-          Number(expiresAt) > Date.now() &&
-          (host === domain || host.endsWith("." + domain))
-      );
-
-      if (!settings.enabled || permanentAllow || temporaryAllow) {
-        restorePage();
-        return;
-      }
-
-      scanSelectors(AD_SELECTORS);
-
-      if (settings.youtubeShortsEnabled) {
-        if (/^\/shorts\//.test(location.pathname)) {
-          hideShortsCards();
-        } else {
-          restoreShortsPage();
-          scanSelectors(SHORTS_SELECTORS);
+  function update() {
+    lastAllowed=allowed();
+    const ads=new Set(), shorts=new Set();
+    if(!lastAllowed) {
+      ensureStyle();
+      collect(AD_SELECTORS,ads);
+      if(settings.youtubeShortsEnabled!==false) {
+        collect(SHORTS_SELECTORS,shorts);
+        for(const link of document.querySelectorAll("a[href^='/shorts/']")) {
+          const card=link.closest("ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-reel-item-renderer,ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer");
+          if(card&&!card.querySelector("video,#movie_player"))shorts.add(card);
+        }
+        if(/^\/shorts\//.test(location.pathname)){
+          const page=document.querySelector("ytd-shorts");
+          if(page)shorts.add(page);
         }
         showShortsNotice();
-      } else {
-        restoreShortsPage();
-        document.getElementById(SHORTS_NOTICE_ID)?.remove();
-      }
-    } catch (_) {
-      // Fail open if storage or YouTube markup changes.
+      } else document.getElementById(SHORTS_NOTICE_ID)?.remove();
+    } else document.getElementById(SHORTS_NOTICE_ID)?.remove();
+    for(const el of document.querySelectorAll("["+HIDDEN_ATTR+"]")) {
+      if(!ads.has(el)&&!shorts.has(el))el.removeAttribute(HIDDEN_ATTR);
     }
+    for(const el of ads) {
+      if(el.getAttribute(HIDDEN_ATTR)!=="ad")el.setAttribute(HIDDEN_ATTR,"ad");
+      reportHiddenAd(el);
+    }
+    for(const el of shorts)if(!ads.has(el)&&el.getAttribute(HIDDEN_ATTR)!=="shorts")el.setAttribute(HIDDEN_ATTR,"shorts");
   }
-
   function queueUpdate() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      void update();
-    });
+    if(queued)return;
+    queued=true;
+    setTimeout(()=>{queued=false;update();},150);
   }
-
-  chrome.storage.onChanged.addListener(queueUpdate);
-
-  if (document.documentElement) {
-    new MutationObserver(queueUpdate).observe(document.documentElement, {
-      childList: true,
-      subtree: true
-    });
+  async function readSettings(){
+    const token=++revision;
+    try {const next=await chrome.storage.local.get(defaults);if(token!==revision)return;settings=next;}
+    catch(_){if(token!==revision)return;settings=null;}
+    update();
   }
-
-  window.addEventListener("yt-navigate-finish", queueUpdate);
-  window.addEventListener("popstate", queueUpdate);
-
-  void update();
+  if(!isSupported())return;
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==="local"&&Object.keys(defaults).some(k=>k in changes))void readSettings();
+  });
+  new MutationObserver(queueUpdate).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:["class","id","href","is-shorts","title"]});
+  window.addEventListener("yt-navigate-finish",queueUpdate);
+  window.addEventListener("popstate",queueUpdate);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueUpdate();});
+  setInterval(()=>{if(lastAllowed!==allowed())queueUpdate();},1000);
+  void readSettings();
 })();
