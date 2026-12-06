@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "latestVersion": "4.7.0",
-  "title": "Expanded YouTube sponsored-placement cleanup",
-  "message": "Adds broader cosmetic cleanup for YouTube promoted modules, sponsored search placements, merch shelves, Shorts panels and visible ad badges.",
+  "latestVersion": "4.8.0",
+  "title": "YouTube reliability upgrade",
+  "message": "Dedicated early YouTube cleanup, safer skip-button detection and reversible Shorts filtering.",
   "releaseUrl": "https://github.com/sajinstalin01/adblocker-extension/releases",
-  "publishedAt": "2026-10-31",
+  "publishedAt": "2026-12-07",
   "features": [
-    "Additional YouTube ad-slot and sponsored-placement selectors",
-    "Promoted search, masthead and merch shelf cleanup",
-    "Shorts suggested-action and visible ad-badge cleanup",
-    "Newly hidden placements counted in local page-ad statistics",
-    "Existing allowlists, Shorts controls and ad-leak notices preserved",
-    "Cosmetic best-effort behavior; no player/API rewriting or DRM manipulation"
+    "Early YouTube cosmetic cleanup",
+    "Explicit ad-state and visible skip-button checks",
+    "Reversible Shorts card filtering",
+    "Reduced duplicate cleanup across engines",
+    "Allowlist and automatic skip controls respected",
+    "No forced media seeking or playback-rate manipulation"
   ]
 }
