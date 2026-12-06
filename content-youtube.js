@@ -91,13 +91,15 @@
     style.textContent="["+HIDDEN_ATTR+"] { display:none !important; }";
     (document.head||document.documentElement).append(style);
   }
+  const fullscreen=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+  function protectedPlayer(el){const fs=fullscreen();return !!(fs&&(el===fs||el.contains(fs)||fs.contains(el)))||!!el.closest("#movie_player,.html5-video-player,video-player,ytm-player,.ytp-chrome-bottom,.ytp-chrome-top,.ytp-popup,.ytp-settings-menu")||!!el.querySelector("video,audio,#movie_player,.html5-video-player,ytm-player");}
   function collect(selectors, result) {
     for(const selector of selectors) {
       try {
         for(const el of document.querySelectorAll(selector)) {
           if(!el.isConnected || el.matches("html,body,main,video,audio,#movie_player,.html5-video-player")) continue;
           if(el.querySelector("video,audio,#movie_player,.html5-video-player,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button")) continue;
-          if(el.closest("#movie_player,.html5-video-player,video-player") && !el.matches(".ytp-ad-text-overlay")) continue;
+          if(protectedPlayer(el))continue;
           result.add(el);
         }
       } catch (_) {}
@@ -164,13 +166,13 @@
         collect(SHORTS_SELECTORS,shorts);
         for(const link of document.querySelectorAll("a[href^='/shorts/']")) {
           const card=link.closest("ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,ytd-grid-video-renderer,ytd-reel-item-renderer,ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer");
-          if(card&&!card.querySelector("video,#movie_player"))shorts.add(card);
+          if(card&&!protectedPlayer(card))shorts.add(card);
         }
         if(/^\/shorts\//.test(location.pathname)){
           const page=document.querySelector("ytd-shorts");
-          if(page)shorts.add(page);
+          if(page&&!fullscreen())shorts.add(page);
         }
-        showShortsNotice();
+        if(!fullscreen())showShortsNotice();else document.getElementById(SHORTS_NOTICE_ID)?.remove();
       } else document.getElementById(SHORTS_NOTICE_ID)?.remove();
     } else document.getElementById(SHORTS_NOTICE_ID)?.remove();
     for(const el of document.querySelectorAll("["+HIDDEN_ATTR+"]")) {
@@ -200,6 +202,7 @@
   new MutationObserver(queueUpdate).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:["class","id","href","is-shorts","title"]});
   window.addEventListener("yt-navigate-finish",queueUpdate);
   window.addEventListener("popstate",queueUpdate);
+  for(const event of ["fullscreenchange","webkitfullscreenchange"])document.addEventListener(event,update);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueUpdate();});
   setInterval(()=>{if(lastAllowed!==allowed())queueUpdate();},1000);
   void readSettings();

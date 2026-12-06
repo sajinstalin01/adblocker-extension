@@ -3,16 +3,17 @@
 if(window.__rolexLeakNotice46)return;window.__rolexLeakNotice46=true;
 const host=location.hostname.toLowerCase();if(host!=="youtube.com"&&!host.endsWith(".youtube.com"))return;
 const KEY="rolexAdLeakNoticeState";
-let enabled=true,allowlist=[],temporaryAllowlist={},lastVideo="",adStartedAt=0,reportedForVideo="",poller=null,notice=null;
+let enabled=false,master=true,notices=true,allowlist=[],temporaryAllowlist={},lastVideo="",adStartedAt=0,reportedForVideo="",poller=null,notice=null;
 const now=()=>Date.now();
 function allowed(){return allowlist.some(d=>host===d||host.endsWith("."+d))||Object.entries(temporaryAllowlist).some(([d,t])=>Number(t)>now()&&(host===d||host.endsWith("."+d)));}
 async function state(){try{return await chrome.storage.local.get({[KEY]:{count:0,videoIds:[],lastShownAt:0,dismissedAt:0,optOut:false,reported:0}}).then(x=>x[KEY]||{});}catch(_){return {};}}
 async function save(patch){const s=await state();await chrome.storage.local.set({[KEY]:{...s,...patch}});}
 function videoId(){try{return new URL(location.href).searchParams.get("v")||location.pathname.split("/").filter(Boolean).pop()||"unknown";}catch(_){return "unknown";}}
-function adActive(){const p=document.querySelector("#movie_player");return !!(p&&(p.classList.contains("ad-showing")||p.querySelector(".ytp-ad-player-overlay,.ytp-ad-skip-button,.ytp-ad-preview-container")));}
+function fullscreen(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function adActive(){const p=document.querySelector("#movie_player");return !!(p&&(p.classList.contains("ad-showing")||p.classList.contains("ad-interrupting")));}
 function removeNotice(){notice?.remove();notice=null;}
 function makeNotice(){
- if(notice||!document.documentElement)return;
+ if(notice||!document.documentElement||fullscreen()||!enabled||allowed())return;
  const root=document.createElement("div");root.id="rolex-key-ad-leak-notice";
  root.style.cssText="position:fixed;z-index:2147483647;right:18px;bottom:18px;width:min(360px,calc(100vw - 36px));background:#101827;color:#fff;border:1px solid #38506d;border-radius:14px;box-shadow:0 12px 40px #0008;padding:16px;font:14px/1.45 system-ui,sans-serif";
  const title=document.createElement("div");title.textContent="Rolex Key · Possible ad leak";title.style.cssText="font-weight:700;font-size:15px;margin-bottom:7px";
@@ -25,7 +26,7 @@ function makeNotice(){
  root.append(title,body,actions);document.documentElement.append(root);notice=root;
 }
 async function checkNotice(){
- if(!enabled||allowed())return;
+ if(!enabled||allowed()||fullscreen())return;
  const s=await state();if(s.optOut||now()-(s.dismissedAt||0)<7*86400000||now()-(s.lastShownAt||0)<24*3600000)return;
  if((s.count||0)>=2){await save({lastShownAt:now()});makeNotice();}
 }
@@ -41,8 +42,9 @@ async function tick(){
   }
  }else adStartedAt=0;
 }
-async function init(){try{const cfg=await chrome.storage.local.get({enabled:true,allowlist:[],temporaryAllowlist:{},adLeakNoticesEnabled:true});enabled=cfg.enabled!==false&&cfg.adLeakNoticesEnabled!==false;allowlist=cfg.allowlist||[];temporaryAllowlist=cfg.temporaryAllowlist||{};}catch(_){}if(enabled&&!allowed()){poller=setInterval(()=>{void tick();},750);}}
-chrome.storage.onChanged.addListener((changes,area)=>{if(area!=="local")return;if(changes.enabled)enabled=changes.enabled.newValue!==false&&enabled;if(changes.adLeakNoticesEnabled)enabled=changes.adLeakNoticesEnabled.newValue!==false;if(changes.allowlist)allowlist=changes.allowlist.newValue||[];if(changes.temporaryAllowlist)temporaryAllowlist=changes.temporaryAllowlist.newValue||{};if(!enabled||allowed()){clearInterval(poller);removeNotice();}});
+async function init(){try{const cfg=await chrome.storage.local.get({enabled:true,allowlist:[],temporaryAllowlist:{},adLeakNoticesEnabled:true});master=cfg.enabled!==false;notices=cfg.adLeakNoticesEnabled!==false;enabled=master&&notices;allowlist=cfg.allowlist||[];temporaryAllowlist=cfg.temporaryAllowlist||{};}catch(_){enabled=false;}poller=setInterval(()=>{void tick().catch(()=>{});},750);}
+chrome.storage.onChanged.addListener((changes,area)=>{if(area!=="local")return;if(changes.enabled)master=changes.enabled.newValue!==false;if(changes.adLeakNoticesEnabled)notices=changes.adLeakNoticesEnabled.newValue!==false;enabled=master&&notices;if(changes.allowlist)allowlist=changes.allowlist.newValue||[];if(changes.temporaryAllowlist)temporaryAllowlist=changes.temporaryAllowlist.newValue||{};if(!enabled||allowed()){adStartedAt=0;removeNotice();}});
+for(const event of ["fullscreenchange","webkitfullscreenchange"])document.addEventListener(event,()=>{if(fullscreen())removeNotice();});
 window.addEventListener("yt-navigate-finish",()=>{lastVideo="";adStartedAt=0;reportedForVideo="";});
 init();
 })();
