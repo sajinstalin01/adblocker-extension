@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "latestVersion": "4.9.0",
-  "title": "YouTube auto-skip and ad filtering",
-  "message": "Faster skip-control detection, targeted ad request rules and guarded ad-only acceleration with automatic restoration.",
+  "latestVersion": "5.0.0",
+  "title": "Adaptive YouTube and fullscreen protection",
+  "message": "Fullscreen-aware player targeting, adaptive ad acceleration, open-shadow-root skip controls and safer cosmetic filtering.",
   "releaseUrl": "https://github.com/sajinstalin01/adblocker-extension/releases",
   "publishedAt": "2026-12-07",
   "features": [
-    "Dedicated early YouTube auto-skip engine",
-    "Visible skip control works even before ad-state class appears",
-    "Ad-only mute and acceleration when explicit evidence is stable",
-    "Automatic playback state restoration",
-    "Targeted ad request and telemetry filtering",
-    "No blanket media CDN blocking or forced seeking"
+    "Fullscreen-aware ad player selection",
+    "Adaptive acceleration from 8x to 16x with stall fallback",
+    "Open shadow-root skip control detection",
+    "Fullscreen cosmetic and reading mode safeguards",
+    "Ad leak notice suppression during fullscreen",
+    "Preserved allowlists and normal playback restoration"
   ]
 }
