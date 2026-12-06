@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Rolex Key AdBlocker",
-  "version": "4.9.0",
-  "description": "YouTube auto-skip, targeted ad request filtering, guarded ad acceleration and page cleanup.",
+  "version": "5.0.0",
+  "description": "Adaptive YouTube ad filtering and auto-skip with fullscreen player protection.",
   "permissions": [
     "storage",
     "alarms",
